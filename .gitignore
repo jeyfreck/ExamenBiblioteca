@@ -1,0 +1,24 @@
+## .NET / C#
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+*.user
+*.userosscache
+*.sln.docstates
+
+## Angular / Node.js
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/.vscode/
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+
+## Logs and OS files
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store

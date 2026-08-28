@@ -1,0 +1,199 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using AutoMapper;
+using Exa_Bibli_Biblioteca.AccesoDatos.InterfazAD;
+using Exa_Bibli_Biblioteca.Dominio.Entidades;
+using Exa_Bibli_Biblioteca.Dominio.EntidadesTipadas;
+using Exa_Bibli_Biblioteca.LogicaNegocio.InterfacesLN;
+using Exa_Bibli_Biblioteca.Utilitarios;
+
+namespace Exa_Bibli_Biblioteca.LogicaNegocio.ImplementacionesLN;
+
+public class PrestamoLN : IPrestamoLN
+{
+    private readonly IUnidadTrabajoEF _unidadTrabajo;
+    private readonly IMapper _mapper;
+
+    public PrestamoLN(IUnidadTrabajoEF unidadTrabajo, IMapper mapper)
+    {
+        _unidadTrabajo = unidadTrabajo;
+        _mapper = mapper;
+    }
+
+    public async Task<Respuesta<List<TPrestamo>>> ObtenerTodosAsync()
+    {
+        try
+        {
+            var prestamos = await _unidadTrabajo.Repositorio<Prestamo>().ObtenerTodosAsync(
+                p => p.Socio,
+                p => p.DetallePrestamos
+            );
+
+            var dtos = _mapper.Map<List<TPrestamo>>(prestamos);
+
+            var repoLibro = _unidadTrabajo.Repositorio<Libro>();
+            foreach (var pDto in dtos)
+            {
+                foreach (var dDto in pDto.Detalles)
+                {
+                    if (string.IsNullOrEmpty(dDto.LibroTitulo))
+                    {
+                        var libro = await repoLibro.ObtenerPorIdAsync(dDto.LibroId);
+                        if (libro != null)
+                        {
+                            dDto.LibroTitulo = libro.Titulo;
+                        }
+                    }
+                }
+            }
+
+            return new Respuesta<List<TPrestamo>>(dtos, "Préstamos obtenidos con éxito.");
+        }
+        catch (Exception ex)
+        {
+            return new Respuesta<List<TPrestamo>>($"Error al obtener préstamos: {ex.Message}");
+        }
+    }
+
+    public async Task<Respuesta<TPrestamo>> ObtenerPorIdAsync(int id)
+    {
+        try
+        {
+            var prestamo = (await _unidadTrabajo.Repositorio<Prestamo>().BuscarAsync(p => p.PrestamoId == id)).FirstOrDefault();
+            if (prestamo == null)
+            {
+                return new Respuesta<TPrestamo>("El préstamo especificado no existe.");
+            }
+
+            var dto = _mapper.Map<TPrestamo>(prestamo);
+            return new Respuesta<TPrestamo>(dto, "Préstamo obtenido con éxito.");
+        }
+        catch (Exception ex)
+        {
+            return new Respuesta<TPrestamo>($"Error al obtener el préstamo: {ex.Message}");
+        }
+    }
+
+    public async Task<Respuesta<TPrestamo>> GuardarAsync(TPrestamo dto)
+    {
+        try
+        {
+            if (dto.SocioId <= 0)
+            {
+                return new Respuesta<TPrestamo>("Debe seleccionar un socio válido para el préstamo.");
+            }
+            if (dto.Detalles == null || !dto.Detalles.Any())
+            {
+                return new Respuesta<TPrestamo>("El préstamo debe contener al menos un libro en el detalle.");
+            }
+
+            var socio = await _unidadTrabajo.Repositorio<Socio>().ObtenerPorIdAsync(dto.SocioId);
+            if (socio == null)
+            {
+                return new Respuesta<TPrestamo>("El socio indicado no existe.");
+            }
+
+            var repoPrestamo = _unidadTrabajo.Repositorio<Prestamo>();
+            var repoDetalle = _unidadTrabajo.Repositorio<DetallePrestamo>();
+            var repoLibro = _unidadTrabajo.Repositorio<Libro>();
+
+            if (dto.PrestamoId == 0)
+            {
+                var entidad = new Prestamo
+                {
+                    SocioId = dto.SocioId,
+                    FechaPrestamo = dto.FechaPrestamo == default ? DateTime.UtcNow : dto.FechaPrestamo,
+                    FechaDevolucion = dto.FechaDevolucion,
+                    Estado = string.IsNullOrWhiteSpace(dto.Estado) ? "PRESTADO" : dto.Estado
+                };
+
+                await repoPrestamo.AgregarAsync(entidad);
+                await _unidadTrabajo.GuardarCambiosAsync();
+
+                foreach (var d in dto.Detalles)
+                {
+                    var libro = await repoLibro.ObtenerPorIdAsync(d.LibroId);
+                    if (libro != null && libro.Stock >= d.Cantidad)
+                    {
+                        libro.Stock -= d.Cantidad;
+                        repoLibro.Actualizar(libro);
+                    }
+
+                    await repoDetalle.AgregarAsync(new DetallePrestamo
+                    {
+                        PrestamoId = entidad.PrestamoId,
+                        LibroId = d.LibroId,
+                        Cantidad = d.Cantidad <= 0 ? 1 : d.Cantidad
+                    });
+                }
+
+                await _unidadTrabajo.GuardarCambiosAsync();
+
+                dto.PrestamoId = entidad.PrestamoId;
+                dto.FechaPrestamo = entidad.FechaPrestamo;
+                dto.SocioNombre = socio.Nombre;
+                return new Respuesta<TPrestamo>(dto, "Préstamo registrado con éxito.");
+            }
+            else
+            {
+                var entidad = await repoPrestamo.ObtenerPorIdAsync(dto.PrestamoId);
+                if (entidad == null)
+                {
+                    return new Respuesta<TPrestamo>("El préstamo a actualizar no existe.");
+                }
+
+                entidad.SocioId = dto.SocioId;
+                entidad.FechaDevolucion = dto.FechaDevolucion;
+                entidad.Estado = dto.Estado;
+                repoPrestamo.Actualizar(entidad);
+
+                var detallesActuales = await repoDetalle.BuscarAsync(d => d.PrestamoId == dto.PrestamoId);
+                foreach (var d in detallesActuales)
+                {
+                    repoDetalle.Eliminar(d);
+                }
+                await _unidadTrabajo.GuardarCambiosAsync();
+
+                foreach (var d in dto.Detalles)
+                {
+                    await repoDetalle.AgregarAsync(new DetallePrestamo
+                    {
+                        PrestamoId = dto.PrestamoId,
+                        LibroId = d.LibroId,
+                        Cantidad = d.Cantidad <= 0 ? 1 : d.Cantidad
+                    });
+                }
+                await _unidadTrabajo.GuardarCambiosAsync();
+
+                return new Respuesta<TPrestamo>(dto, "Préstamo actualizado con éxito.");
+            }
+        }
+        catch (Exception ex)
+        {
+            return new Respuesta<TPrestamo>($"Error al guardar el préstamo: {ex.Message}");
+        }
+    }
+
+    public async Task<Respuesta<bool>> EliminarAsync(int id)
+    {
+        try
+        {
+            var repo = _unidadTrabajo.Repositorio<Prestamo>();
+            var entidad = await repo.ObtenerPorIdAsync(id);
+            if (entidad == null)
+            {
+                return new Respuesta<bool>("El préstamo a eliminar no existe.");
+            }
+
+            repo.Eliminar(entidad);
+            await _unidadTrabajo.GuardarCambiosAsync();
+            return new Respuesta<bool>(true, "Préstamo eliminado con éxito.");
+        }
+        catch (Exception ex)
+        {
+            return new Respuesta<bool>($"Error al eliminar el préstamo: {ex.Message}");
+        }
+    }
+}

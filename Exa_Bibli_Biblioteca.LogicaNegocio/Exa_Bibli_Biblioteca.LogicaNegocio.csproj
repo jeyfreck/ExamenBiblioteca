@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Exa_Bibli_Biblioteca.Dominio\Exa_Bibli_Biblioteca.Dominio.csproj" />
+    <ProjectReference Include="..\Exa_Bibli_Biblioteca.AccesoDatos\Exa_Bibli_Biblioteca.AccesoDatos.csproj" />
+    <ProjectReference Include="..\Exa_Bibli_Biblioteca.Utilitarios\Exa_Bibli_Biblioteca.Utilitarios.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AutoMapper" Version="13.0.1" />
+    <PackageReference Include="LinqKit.Core" Version="1.2.11" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="NLog.Web.AspNetCore" Version="5.3.11" />
+  </ItemGroup>
+
+</Project>

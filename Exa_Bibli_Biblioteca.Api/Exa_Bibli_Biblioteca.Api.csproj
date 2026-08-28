@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Exa_Bibli_Biblioteca.Dominio\Exa_Bibli_Biblioteca.Dominio.csproj" />
+    <ProjectReference Include="..\Exa_Bibli_Biblioteca.AccesoDatos\Exa_Bibli_Biblioteca.AccesoDatos.csproj" />
+    <ProjectReference Include="..\Exa_Bibli_Biblioteca.Utilitarios\Exa_Bibli_Biblioteca.Utilitarios.csproj" />
+    <ProjectReference Include="..\Exa_Bibli_Biblioteca.LogicaNegocio\Exa_Bibli_Biblioteca.LogicaNegocio.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.11">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.11" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

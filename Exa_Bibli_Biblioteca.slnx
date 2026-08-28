@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Exa_Bibli_Biblioteca.AccesoDatos/Exa_Bibli_Biblioteca.AccesoDatos.csproj" />
+  <Project Path="Exa_Bibli_Biblioteca.Api/Exa_Bibli_Biblioteca.Api.csproj" />
+  <Project Path="Exa_Bibli_Biblioteca.Dominio/Exa_Bibli_Biblioteca.Dominio.csproj" />
+  <Project Path="Exa_Bibli_Biblioteca.LogicaNegocio/Exa_Bibli_Biblioteca.LogicaNegocio.csproj" />
+  <Project Path="Exa_Bibli_Biblioteca.Utilitarios/Exa_Bibli_Biblioteca.Utilitarios.csproj" />
+</Solution>
