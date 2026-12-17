@@ -33,18 +33,26 @@ public class PrestamoLN : IPrestamoLN
 
             var dtos = _mapper.Map<List<TPrestamo>>(prestamos);
 
-            var repoLibro = _unidadTrabajo.Repositorio<Libro>();
-            foreach (var pDto in dtos)
+            // Batch-load book titles in a single query to avoid N+1 database round-trips
+            var idsFaltantes = dtos
+                .SelectMany(p => p.Detalles)
+                .Where(d => string.IsNullOrEmpty(d.LibroTitulo))
+                .Select(d => d.LibroId)
+                .Distinct()
+                .ToHashSet();
+
+            if (idsFaltantes.Count > 0)
             {
-                foreach (var dDto in pDto.Detalles)
+                var libros = await _unidadTrabajo.Repositorio<Libro>()
+                    .BuscarAsync(l => idsFaltantes.Contains(l.LibroId));
+                var titulosPorId = libros.ToDictionary(l => l.LibroId, l => l.Titulo);
+
+                foreach (var dDto in dtos.SelectMany(p => p.Detalles))
                 {
-                    if (string.IsNullOrEmpty(dDto.LibroTitulo))
+                    if (string.IsNullOrEmpty(dDto.LibroTitulo) &&
+                        titulosPorId.TryGetValue(dDto.LibroId, out var titulo))
                     {
-                        var libro = await repoLibro.ObtenerPorIdAsync(dDto.LibroId);
-                        if (libro != null)
-                        {
-                            dDto.LibroTitulo = libro.Titulo;
-                        }
+                        dDto.LibroTitulo = titulo;
                     }
                 }
             }
@@ -101,6 +109,27 @@ public class PrestamoLN : IPrestamoLN
 
             if (dto.PrestamoId == 0)
             {
+                // Pre-validate book existence and stock availability before persisting the loan header
+                var cantidadesPorLibro = dto.Detalles
+                    .GroupBy(d => d.LibroId)
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Cantidad <= 0 ? 1 : x.Cantidad));
+
+                var idsLibros = cantidadesPorLibro.Keys.ToHashSet();
+                var librosEncontrados = (await repoLibro.BuscarAsync(l => idsLibros.Contains(l.LibroId)))
+                    .ToDictionary(l => l.LibroId);
+
+                foreach (var kvp in cantidadesPorLibro)
+                {
+                    if (!librosEncontrados.TryGetValue(kvp.Key, out var libro))
+                    {
+                        return new Respuesta<TPrestamo>($"El libro con ID {kvp.Key} no existe.");
+                    }
+                    if (libro.Stock < kvp.Value)
+                    {
+                        return new Respuesta<TPrestamo>($"Stock insuficiente para el libro '{libro.Titulo}' (disponible: {libro.Stock}, solicitado: {kvp.Value}).");
+                    }
+                }
+
                 var entidad = new Prestamo
                 {
                     SocioId = dto.SocioId,
@@ -112,15 +141,15 @@ public class PrestamoLN : IPrestamoLN
                 await repoPrestamo.AgregarAsync(entidad);
                 await _unidadTrabajo.GuardarCambiosAsync();
 
+                foreach (var kvp in cantidadesPorLibro)
+                {
+                    var libro = librosEncontrados[kvp.Key];
+                    libro.Stock -= kvp.Value;
+                    repoLibro.Actualizar(libro);
+                }
+
                 foreach (var d in dto.Detalles)
                 {
-                    var libro = await repoLibro.ObtenerPorIdAsync(d.LibroId);
-                    if (libro != null && libro.Stock >= d.Cantidad)
-                    {
-                        libro.Stock -= d.Cantidad;
-                        repoLibro.Actualizar(libro);
-                    }
-
                     await repoDetalle.AgregarAsync(new DetallePrestamo
                     {
                         PrestamoId = entidad.PrestamoId,
